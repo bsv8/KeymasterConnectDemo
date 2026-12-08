@@ -12,6 +12,6 @@ export default defineConfig({
     description: "验证 Connect 身份、签名、加密与存储",
     icon: "favicon.svg",
     keyFile: join(homedir(), ".config/keymaster-connect-demo/app.key.json"),
-    url: "https://mimi.degu-danio.ts.net:8089/",
+    url: process.env.KEYMASTER_CONNECT_DEMO_URL ?? "https://mimi.degu-danio.ts.net:8089/",
   }) as Plugin],
 });
