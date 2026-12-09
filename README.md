@@ -17,7 +17,7 @@ lockfile 记录公共 npm 的 `keymaster-connect@0.2.0`。统一 MSFile 工作�
 
 App 主动连接显式打开完整钱包根页面 `/`；登录与操作审批在钱包应用连接中心处理。关闭传输、错误或超时只结束 Demo 侧传输，不关闭钱包窗口。
 
-开发和生产构建不构建 SDK。`pnpm run build` 通过已安装的 Publisher Vite 插件生成 URL 来源证明与 Files 整包签名（`both`）。开发环境发布入口固定为 `https://mimi.degu-danio.ts.net:8089/`，产物位于 `dist/`。私钥仅从 `~/.config/keymaster-connect-demo/app.key.json` 读取，文件权限应为 `600`，不入 Git；缺失时构建失败，不自动生成或更换身份。`pnpm run dev` 不执行发布签名。维护者更新官方包时，先确认新版本已发布，再执行 `pnpm add --save-exact keymaster-connect@版本号`、提交 lockfile 并复跑测试。Demo 不复制或维护 SDK 源码、内部 contracts、协议类型、request builders 或 postMessage 实现。
+开发和生产构建不构建 SDK。`pnpm run build` 通过已安装的 Publisher Vite 插件生成 URL 来源证明与 Files 整包签名（`both`）。部署地址由 `KEYMASTER_CONNECT_DEMO_URL` 显式传入，dev 与 build 均必填、不设缺省，缺失时直接失败；传什么签什么，端口与路径都在字符串里，不再拼接，产物位于 `dist/`。私钥仅从 `~/.config/keymaster-connect-demo/app.key.json` 读取，文件权限应为 `600`，不入 Git；缺失时构建失败，不自动生成或更换身份。`pnpm run dev` 不执行发布签名。维护者更新官方包时，先确认新版本已发布，再执行 `pnpm add --save-exact keymaster-connect@版本号`、提交 lockfile 并复跑测试。Demo 不复制或维护 SDK 源码、内部 contracts、协议类型、request builders 或 postMessage 实现。
 
 直开页面默认选中**线上钱包**预设（`https://keymaster.cc`）；登录界面提供三选一：线上钱包、本地钱包（`http://127.0.0.1:2100`）、自定义。选中或改动自定义输入即更新目标并重建连接，点“使用 Keymaster 登录”直接登录当前选中地址，不再设“应用地址”。两个预设可用环境变量覆盖（`.env.local` 本地填写，不入 Git）：`VITE_CONNECT_WALLET_PRIMARY` 覆盖线上预设，`VITE_CONNECT_WALLET_SECONDARY` 覆盖本地预设；为空或非法时回退内置默认。自定义地址必须是精确 http(s) origin（首尾空白与末尾单个 `/` 自动归一化）。登录参数由代码生成，不提供登录 JSON 编辑。更改目标会关闭旧连接。连接成功必须同时满足 SDK `connected` 且 `networkIdentity` 非空；连接后只读展示 SDK 返回的 `networkIdentity`，不提供钱包公钥、网络或 session 选择输入。
 
