@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: true
   cbor-extract: true
+minimumReleaseAgeExclude:
+  - keymaster-connect@0.6.0
+  - keymaster-app-publisher@0.2.0
