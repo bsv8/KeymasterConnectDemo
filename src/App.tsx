@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   KeymasterConnectClient, type KeymasterConnectState, type MethodParams,
   type IdentityGetResult, type IntentSignResult, type PaymentPayParams, type CipherEncryptResult,
@@ -69,6 +69,14 @@ export default function App() {
   const [method, setMethod] = useState<DemoMethod>("identity.get");
   const examples = () => createExamples(window.location.origin);
   const [editor, setEditor] = useState(() => editorJson(examples()["identity.get"]));
+  // 文件名直接映射业务 JSON，编辑中的无效 JSON 保留原文，避免覆盖用户输入。
+  const importParams = useMemo(() => {
+    if (method !== "msfile.import") return null;
+    try {
+      const parsed: unknown = JSON.parse(editor);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    } catch { return null; }
+  }, [editor, method]);
   const [state, setState] = useState<KeymasterConnectState>("idle");
   const [identity, setIdentity] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -410,6 +418,9 @@ export default function App() {
           </div>
           <label className="km-field">业务参数 JSON<textarea aria-label="业务参数 JSON" rows={embedded ? 8 : 14} value={editor} disabled={busy || loginBusy} onChange={event => setEditor(event.target.value)} /></label>
           {["intent.sign", "cipher.encrypt", "msfile.import"].includes(method) && <label className="km-field">读取文件到 content<input aria-label="读取文件到 content" type="file" disabled={busy || loginBusy} onChange={event => void loadFile(event.target.files?.[0])} /></label>}
+          {method === "msfile.import" && <label className="km-field">文件名<input aria-label="文件名" value={typeof importParams?.fileName === "string" ? importParams.fileName : ""}
+            disabled={busy || loginBusy || !importParams}
+            onChange={event => setEditor(JSON.stringify({ ...importParams, fileName: event.target.value }, null, 2))} /></label>}
           <div className="km-row">
             <button className="km-btn km-btn-primary" disabled={busy || loginBusy || !!startup.error} onClick={() => void execute()}>{embedded && busy ? "执行中…" : "执行请求"}</button>
             <button className="km-btn" disabled={!busy} onClick={() => abort.current?.abort()}>取消请求</button>
