@@ -13,7 +13,7 @@ pnpm run build
 pnpm run preview
 ```
 
-lockfile 记录公共 npm 的 `keymaster-connect@0.2.0`。统一 MSFile 工作台使用 Connect SDK 工作树的候选包。开发时先从 SDK 工作树把 npm 包打到仓库外，再将 Demo 源码复制到仓库外隔离目录（不复制 `node_modules`／`dist`），在副本中执行 `pnpm install --frozen-lockfile --ignore-scripts`、`pnpm add --save-exact --ignore-scripts /absolute/path/keymaster-connect-0.2.0.tgz` 和 `pnpm run build`。pnpm 的 `add` 会更新副本清单和 lockfile，不能用于原位临时替换。公开发布后再更新精确依赖和 lockfile。
+lockfile 锁定公共 npm 包 `keymaster-connect@0.8.0`。候选包只在仓库外的隔离副本中安装。
 
 App 主动连接显式打开完整钱包根页面 `/`；登录与操作审批在钱包应用连接中心处理。关闭传输、错误或超时只结束 Demo 侧传输，不关闭钱包窗口。
 
