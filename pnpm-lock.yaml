@@ -18,8 +18,8 @@ importers:
         specifier: ^1.6.0
         version: 1.6.9
       keymaster-connect:
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.9.0
+        version: 0.9.0
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -47,6 +47,9 @@ importers:
         version: 5.4.21(@types/node@20.19.43)
 
 packages:
+
+  '@adraffy/ens-normalize@1.11.1':
+    resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
 
   '@cbor-extract/cbor-extract-darwin-arm64@2.2.3':
     resolution: {integrity: sha512-qpUy9Yoisi6a7QHOVa+AlnqfN7eVstSRhpLwiLnwi6i3SNLkM5D2Z7MXl4LC5nUGA77mZEt479cPH3u8GD163Q==}
@@ -425,8 +428,8 @@ packages:
     peerDependencies:
       vite: ^5 || ^6 || ^7
 
-  keymaster-connect@0.8.0:
-    resolution: {integrity: sha512-ekTCIneqnfP9CmcoGzuot2MKd6u4Xz4jTHEajp5CIcQtBxRBR5/pqe+Z0wVZbT/w1LkirN+sVOdiRi7nbyyjnQ==}
+  keymaster-connect@0.9.0:
+    resolution: {integrity: sha512-MzvySLah/HBLLVg0UIMjqalxhMs+YewurJ2hbsG0WZQeDO6g1NVIg0FCJrv/uh7BCw44WckweOWDeGyGa8rtgA==}
     engines: {node: '>=20.19'}
 
   loose-envify@1.4.0:
@@ -513,6 +516,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@adraffy/ens-normalize@1.11.1': {}
 
   '@cbor-extract/cbor-extract-darwin-arm64@2.2.3':
     optional: true
@@ -765,8 +770,9 @@ snapshots:
       parse5: 7.3.0
       vite: 5.4.21(@types/node@20.19.43)
 
-  keymaster-connect@0.8.0:
+  keymaster-connect@0.9.0:
     dependencies:
+      '@adraffy/ens-normalize': 1.11.1
       '@noble/curves': 2.5.0
       '@noble/hashes': 2.5.0
       cborg: 5.1.6

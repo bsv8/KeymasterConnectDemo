@@ -57,7 +57,7 @@ export function createExamples(origin: string, now = Math.floor(Date.now() / 100
     "intent.sign": { aud: origin, iat: now, exp: now + 300, text: "签署演示内容", contentType: "text/plain", content },
     "cipher.encrypt": { text: "加密演示内容", contentType: "text/plain", content },
     "cipher.decrypt": { text: "解密演示内容", nonce: makeBinaryField(new Uint8Array(12)), cipherbytes: makeBinaryField(new Uint8Array()) },
-    "payment.pay": { clientRequestId: crypto.randomUUID(), outputs: [{ amount: 0, script: "" }] },
+    "payment.pay": { clientRequestId: crypto.randomUUID(), outputs: [{ type: "p2pkh", amount: 1, address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" }] },
     "payment.status": { clientRequestId: "" },
     "channel.publish": { channel: "demo.channel", content: { text: "Hello from Demo" } },
     "channel.subscription_set": { channels: ["demo.channel"] },
