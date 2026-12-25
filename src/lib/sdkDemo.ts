@@ -8,7 +8,7 @@ import { base64ToBytes, bytesToBase64 } from "./encoding";
 import { makeBinaryField } from "./binary";
 
 /** 连接方法与业务导航分离：登录/恢复/退出/启动由专用界面控制，不占用业务工作台。 */
-export const CONNECT_METHODS = ["connect.login", "connect.logout", "connect.launch"] as const satisfies readonly ProtocolMethod[];
+export const CONNECT_METHODS = ["connect.login", "connect.logout"] as const satisfies readonly ProtocolMethod[];
 export type ConnectMethod = (typeof CONNECT_METHODS)[number];
 
 /** Demo 演示当前可用业务方法；旧渠道注册与单收款方转账已移除。 */
@@ -52,7 +52,7 @@ export function createExamples(origin: string, now = Math.floor(Date.now() / 100
   const content = makeBinaryField(new TextEncoder().encode("Hello from Connect Demo"));
   return {
     "connect.login": { text: "连接当前钱包", claims: ["key.label"] },
-    "connect.logout": {}, "connect.launch": { launchToken: "" },
+    "connect.logout": {},
     "identity.get": { aud: origin, iat: now, exp: now + 300, text: "确认身份", claims: ["key.label"] },
     "intent.sign": { aud: origin, iat: now, exp: now + 300, text: "签署演示内容", contentType: "text/plain", content },
     "cipher.encrypt": { text: "加密演示内容", contentType: "text/plain", content },
@@ -104,12 +104,6 @@ export function attachAppProof(method: DemoMethod, params: Record<string, unknow
   return params;
 }
 
-export interface Startup {
-  mode: "popup" | "appView" | "iframe";
-  targetOrigin: string | null;
-  launchToken: string | null;
-  error: string | null;
-}
 /** 只接受精确 HTTP(S) origin；规范化遵循 WHATWG origin 序列化，路径仍拒绝。 */
 export function exactOrigin(value: string): string {
   const url = new URL(value.trim());
@@ -142,27 +136,6 @@ export function resolveWalletPresets(env: Record<string, string | undefined> = i
     presetFromEnv(env.VITE_CONNECT_WALLET_PRIMARY, DEFAULT_WALLET_PRESETS[0], "primary"),
     presetFromEnv(env.VITE_CONNECT_WALLET_SECONDARY, DEFAULT_WALLET_PRESETS[1], "secondary"),
   ];
-}
-/** URL 启动状态仅解析一次；token 无效时不尝试自动登录。 */
-export function readStartup(search: string): Startup {
-  const query = new URLSearchParams(search);
-  const requestedMode = query.get("mode");
-  const appView = query.has("launchToken") || query.has("sessionWindowOrigin") || requestedMode === "appView" || requestedMode === "iframe";
-  if (!appView) return { mode: "popup", targetOrigin: null, launchToken: null, error: null };
-  const mode = requestedMode === "iframe" ? "iframe" : "appView";
-  try {
-    const origin = exactOrigin(query.get("sessionWindowOrigin") ?? "");
-    return { mode, targetOrigin: origin, launchToken: query.get("launchToken"), error: null };
-  } catch {
-    return { mode, targetOrigin: null, launchToken: null, error: "Invalid or missing sessionWindowOrigin; relaunch from Keymaster" };
-  }
-}
-/** 成功后移除一次性 token，保留 appView 标记，刷新不偷偷改成 popup。 */
-export function consumedLaunchUrl(href: string): string {
-  const url = new URL(href);
-  url.searchParams.delete("launchToken");
-  if (url.searchParams.get("mode") !== "iframe") url.searchParams.set("mode", "appView");
-  return url.href;
 }
 
 export interface SavedPayment { targetOrigin: string; networkIdentity: NetworkIdentity; params: PaymentPayParams; }

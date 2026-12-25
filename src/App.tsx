@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  KeymasterConnectClient, type KeymasterConnectState, type MethodParams,
+  KeymasterConnectClient, type KeymasterConnectState,
   type IdentityGetResult, type IntentSignResult, type PaymentPayParams, type CipherEncryptResult,
 } from "keymaster-connect";
 import { makeBinaryField } from "./lib/binary";
@@ -8,7 +8,7 @@ import { inspectIdentityResult, inspectIntentResult } from "./lib/verify";
 import { readSmallObjectFile, sanitizeBinaryValue } from "./lib/binaryUi";
 import {
   WORKBENCHES, MSFILE_LABELS, executeDemoMethod, createExamples, editorJson, parseEditor, attachAppProof, exactOrigin, resolveWalletPresets,
-  readStartup, consumedLaunchUrl, readPayment, savePayment, assertPaymentContext,
+  readPayment, savePayment, assertPaymentContext,
   resultBinary, type DemoMethod, type Workbench,
 } from "./lib/sdkDemo";
 import "./embedded.css";
@@ -42,27 +42,32 @@ function download(value: unknown): void {
  * 登录与业务分离：未登录只显示登录界面、连接诊断及错误；登录成功进入 Identity。
  */
 export default function App() {
-  const [startup] = useState(() => readStartup(window.location.search));
-  const embedded = startup.mode === "iframe";
-  const launched = startup.mode !== "popup";
+  const [presets] = useState(() => resolveWalletPresets());
+  // SDK 在构造时自动识别钱包启动上下文（不含令牌）；Demo 不再自解析启动参数。
+  // 钱包启动时实际通信来源取上下文 origin，构造用的缺省来源不决定对端。
+  const probeRef = useRef<KeymasterConnectClient | null>(null);
+  if (probeRef.current === null) probeRef.current = new KeymasterConnectClient({ targetOrigin: presets[0].value });
+  const loginContext = probeRef.current.loginContext;
+  const embedded = loginContext.kind === "walletLaunch" && loginContext.mode === "iframe";
+  const launched = loginContext.kind === "walletLaunch";
+  const startupError = loginContext.kind === "invalid" ? `启动参数不完整或无效（${loginContext.reason}）；请从钱包重新打开。` : "";
   useEffect(() => {
     if (embedded) document.documentElement.dataset.connectDisplay = "iframe";
     return () => { delete document.documentElement.dataset.connectDisplay; };
   }, [embedded]);
 
-  const [presets] = useState(() => resolveWalletPresets());
-  const initialTarget = startup.targetOrigin || presets[0].value;
+  const initialTarget = launched ? loginContext.origin : presets[0].value;
   const [targetOrigin, setTargetOrigin] = useState(initialTarget);
   /** 登录三选一：线上 / 本地 / 自定义；切选项即更新 targetOrigin 并重建 client，不再设“应用地址”。 */
   const [choice, setChoice] = useState<"primary" | "secondary" | "custom">(() => {
-    if (!startup.targetOrigin) return "primary";
-    if (startup.targetOrigin === presets[0].value) return "primary";
-    if (startup.targetOrigin === presets[1].value) return "secondary";
+    if (!launched) return "primary";
+    if (loginContext.origin === presets[0].value) return "primary";
+    if (loginContext.origin === presets[1].value) return "secondary";
     return "custom";
   });
   const [customInput, setCustomInput] = useState(() =>
-    startup.targetOrigin && startup.targetOrigin !== presets[0].value && startup.targetOrigin !== presets[1].value
-      ? startup.targetOrigin : "");
+    launched && loginContext.origin !== presets[0].value && loginContext.origin !== presets[1].value
+      ? loginContext.origin : "");
   const [customError, setCustomError] = useState("");
 
   const [workbench, setWorkbench] = useState<Workbench>("Identity");
@@ -81,7 +86,7 @@ export default function App() {
   const [identity, setIdentity] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
-  const [error, setError] = useState(startup.error || "");
+  const [error, setError] = useState("");
   const [loginError, setLoginError] = useState("");
   const [observation, setObservation] = useState("");
   const [events, setEvents] = useState<string[]>([]);
@@ -91,7 +96,7 @@ export default function App() {
   const [loginNotice, setLoginNotice] = useState("");
   const abort = useRef<AbortController | null>(null);
   const loginAbort = useRef<AbortController | null>(null);
-  const launchConsumed = useRef(false);
+  const launchAttempted = useRef(false);
   const running = useRef(false);
   const loginRunning = useRef(false);
   /** 已建成 client 的目标地址；登录时核对，防止极快点击连到旧地址。 */
@@ -127,32 +132,28 @@ export default function App() {
   const loggedIn = state === "connected" && identity != null;
 
   useEffect(() => {
-    if (startup.error) return;
     const current = new KeymasterConnectClient({
-      targetOrigin, mode: startup.mode, popupPath: "/",
+      targetOrigin, popupPath: "/",
       onStateChange: next => { setState(next); setIdentity(current.networkIdentity); },
       onEvent: event => { setEvents(previous => [display(event), ...previous].slice(0, 60)); },
     });
     setClient(current); setIdentity(null); setState("idle"); setEvents([]); setResult(null); setObservation(""); setInspection("");
     clientTarget.current = targetOrigin;
     return () => { setClient(null); abort.current?.abort(); loginAbort.current?.abort(); };
-  }, [targetOrigin, startup]);
+  }, [targetOrigin]);
 
-  /** 钱包主动启动时按启动参数自动执行一次 launch；成功删除 URL 令牌，失败不重试不回退。 */
+  /** 钱包主动启动时自动登录一次：SDK 注入令牌并在成功后清理 URL，失败不重试不回退 popup。 */
   useEffect(() => {
-    if (startup.mode === "popup" || startup.error || !client) return;
-    if (launchConsumed.current || loginRunning.current || running.current) return;
-    if (!startup.launchToken) return;
+    if (loginContext.kind !== "walletLaunch" || !client) return;
+    if (launchAttempted.current || loginRunning.current || running.current) return;
+    launchAttempted.current = true;
     loginRunning.current = true; setLoginBusy(true); setLoginError(""); setLoginNotice("");
     const controller = new AbortController(); loginAbort.current = controller;
     (async () => {
       try {
-        const params = attachAppProof("connect.launch", { launchToken: startup.launchToken });
-        const response = await client.request("connect.launch", params as unknown as MethodParams<"connect.launch">, { signal: controller.signal });
+        const response = await client.login({ text: "连接当前钱包", claims: ["key.label"] }, { signal: controller.signal });
         setIdentity(client.networkIdentity);
-        setObservation(display({ method: "connect.launch", params: { launchToken: "[redacted]" }, result: response }));
-        launchConsumed.current = true;
-        history.replaceState(null, "", consumedLaunchUrl(location.href));
+        setObservation(display({ method: "connect.login", params: { text: "连接当前钱包", claims: ["key.label"] }, result: response }));
         setWorkbench("Identity"); setMethod("identity.get"); setEditor(editorJson(examples()["identity.get"]));
       } catch (failure) {
         if (controller.signal.aborted) return;
@@ -164,7 +165,7 @@ export default function App() {
     })();
     return () => { controller.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, startup]);
+  }, [client, loginContext]);
 
   /** 用户直接打开 Demo 时点击执行 connect.login；参数由代码生成，不编辑登录 JSON。 */
   async function doLogin(): Promise<void> {
@@ -193,8 +194,8 @@ export default function App() {
     loginRunning.current = true; setLoginBusy(true); setLoginError(""); setLoginNotice("");
     const controller = new AbortController(); loginAbort.current = controller;
     try {
-      const params = attachAppProof("connect.login", { text: "连接当前钱包", claims: ["key.label"] });
-      const response = await current.request("connect.login", params as unknown as MethodParams<"connect.login">, { signal: controller.signal });
+      const params = { text: "连接当前钱包", claims: ["key.label"] };
+      const response = await current.login(params, { signal: controller.signal });
       setIdentity(current.networkIdentity);
       setObservation(display({ method: "connect.login", params, result: response }));
       if (current.state !== "connected" || !current.networkIdentity) throw new Error("Login did not establish a connected session with networkIdentity");
@@ -236,18 +237,17 @@ export default function App() {
   async function execute(selected: DemoMethod = method, supplied?: Record<string, unknown>): Promise<void> {
     const current = client;
     if (!current || running.current || loginRunning.current) return;
-    const establishing = ["connect.login", "connect.launch"].includes(selected);
+    const establishing = selected === "connect.login";
     if (!establishing) {
       if (!loggedIn) { setError("请先登录：当前无已连接的钱包身份"); return; }
     }
     running.current = true; setBusy(true); setError(""); setInspection(""); setResult(null); setObservation("");
     const controller = new AbortController(); abort.current = controller;
     try {
-      if (selected === "connect.launch" && launchConsumed.current) throw new Error("Launch token already consumed; relaunch from Keymaster");
       const params = attachAppProof(selected, supplied ?? parseEditor(editor));
       if (selected === "payment.pay") {
         const networkIdentity = current.networkIdentity;
-        if (!networkIdentity) throw new Error("Login or launch before making a payment");
+        if (!networkIdentity) throw new Error("Login before making a payment");
         const payment = params as unknown as PaymentPayParams;
         if (!payment.clientRequestId || !Array.isArray((payment as unknown as { outputs?: unknown }).outputs)) throw new Error("Payment requires clientRequestId and outputs");
         const previous = readPayment(localStorage, payment.clientRequestId);
@@ -267,10 +267,6 @@ export default function App() {
       const response = await executeDemoMethod(current, selected, params, { signal: controller.signal });
       setResult(response); setIdentity(current.networkIdentity);
       setObservation(display({ method: selected, params, result: response }));
-      if (selected === "connect.launch") {
-        launchConsumed.current = true;
-        history.replaceState(null, "", consumedLaunchUrl(location.href)); setEditor("{}");
-      }
       if (selected === "connect.logout") { setResult(null); setInspection(""); }
       if (selected === "identity.get") setInspection(display(inspectIdentityResult(response as IdentityGetResult)));
       if (selected === "intent.sign") {
@@ -314,7 +310,7 @@ export default function App() {
   const showLogin = !loggedIn;
   /** 自定义地址非法或未填写时禁用登录，避免悄悄连到旧地址。 */
   const customInvalid = choice === "custom" && (!customInput.trim() || customError !== "");
-  const loginDisabled = loginBusy || !!startup.error || (!launched && customInvalid);
+  const loginDisabled = loginBusy || !!startupError || (!launched && customInvalid);
 
   return <div className={embedded ? "km km-embedded" : "km"}>
     {embedded && <header className="km-estatus"><span>Connect Demo</span><span data-testid="connection-state" data-state={state}>{state}</span></header>}
@@ -324,13 +320,13 @@ export default function App() {
         <p className="km-eyebrow">Keymaster Connect Console</p>
         <h1>控制台登录</h1>
         <div className="km-login-meta">
-          {!embedded && <span>官方 SDK · Connect v1 · {startup.mode === "popup" ? "App 主动打开完整钱包" : "钱包弹出 App"}</span>}
+          {!embedded && <span>官方 SDK · Connect v1 · {launched ? "钱包已启动本页" : "App 主动打开完整钱包"}</span>}
           {!embedded && <span className="km-conn" data-testid="connection-state" data-state={state}>{state}</span>}
         </div>
       </div>
       {state === "disconnected" && <p role="status">连接已断开。{launched ? "请从钱包重新打开应用。" : "请重新登录。"}</p>}
-      {startup.error && <p role="alert">{startup.error}；请从钱包重新打开。</p>}
-      {!startup.error && launched && startup.launchToken && !launchConsumed.current && <>
+      {startupError && <p role="alert">{startupError}</p>}
+      {!startupError && launched && !launchAttempted.current && <>
         <p role="status">{loginBusy ? "正在通过钱包启动登录…" : "已收到钱包启动参数，正在自动登录。"}</p>
         {loginError && <p role="alert">{loginError}</p>}
         <div className="km-row">
@@ -338,7 +334,7 @@ export default function App() {
         </div>
         <p className="km-hint">连接失败请从钱包重新打开应用。</p>
       </>}
-      {!startup.error && launched && (!startup.launchToken || launchConsumed.current) && <>
+      {!startupError && launched && launchAttempted.current && <>
         <p>连接已断开或启动令牌已使用，请从钱包重新打开应用。</p>
         {loginError && <p role="alert">{loginError}</p>}
         {loginNotice && <p role="status">{loginNotice}</p>}
@@ -346,7 +342,7 @@ export default function App() {
           <button disabled={!loginBusy} onClick={() => loginAbort.current?.abort()}>取消请求</button>
         </div>
       </>}
-      {!startup.error && !launched && <>
+      {!startupError && !launched && <>
         <p className="km-sub">选择钱包地址后直接登录，切换地址即重建连接。网页版与用户确认的 CLI 地址均在此配置；CLI 端口不扫描、不猜测。</p>
         <fieldset className="km-addr">
           <legend>钱包地址</legend>
@@ -371,7 +367,7 @@ export default function App() {
           <button disabled={!loginBusy} onClick={() => loginAbort.current?.abort()}>取消请求</button>
         </div>
       </>}
-      <p className="km-target">模式 {startup.mode} · 目标 {targetOrigin}</p>
+      <p className="km-target">登录上下文 {loginContext.kind} · 目标 {targetOrigin}</p>
       <details className="km-diag">
         <summary>连接诊断</summary>
         <p>当前钱包身份（只读，由 Keymaster 返回）</p><pre data-testid="wallet-identity">{display(identity)}</pre>
@@ -422,7 +418,7 @@ export default function App() {
             disabled={busy || loginBusy || !importParams}
             onChange={event => setEditor(JSON.stringify({ ...importParams, fileName: event.target.value }, null, 2))} /></label>}
           <div className="km-row">
-            <button className="km-btn km-btn-primary" disabled={busy || loginBusy || !!startup.error} onClick={() => void execute()}>{embedded && busy ? "执行中…" : "执行请求"}</button>
+            <button className="km-btn km-btn-primary" disabled={busy || loginBusy || !!startupError} onClick={() => void execute()}>{embedded && busy ? "执行中…" : "执行请求"}</button>
             <button className="km-btn" disabled={!busy} onClick={() => abort.current?.abort()}>取消请求</button>
           </div>
           {workbench === "Payment" && <div className="km-note">
